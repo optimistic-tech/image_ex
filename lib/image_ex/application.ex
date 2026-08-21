@@ -9,7 +9,6 @@ defmodule ImageEx.Application do
   def start(_type, _args) do
     children = [
       ImageExWeb.Telemetry,
-      ImageEx.Repo,
       {DNSCluster, query: Application.get_env(:image_ex, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: ImageEx.PubSub},
       # Start a worker by calling: ImageEx.Worker.start_link(arg)

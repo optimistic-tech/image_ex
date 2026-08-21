@@ -7,10 +7,6 @@
 # General application configuration
 import Config
 
-config :image_ex,
-  ecto_repos: [ImageEx.Repo],
-  generators: [timestamp_type: :utc_datetime]
-
 # Configure the endpoint
 config :image_ex, ImageExWeb.Endpoint,
   url: [host: "localhost"],

@@ -4,15 +4,8 @@ defmodule ImageExWeb.ConnCase do
   tests that require setting up a connection.
 
   Such tests rely on `Phoenix.ConnTest` and also
-  import other functionality to make it easier
-  to build common data structures and query the data layer.
-
-  Finally, if the test case interacts with the database,
-  we enable the SQL sandbox, so changes done to the database
-  are reverted at the end of every test. If you are using
-  PostgreSQL, you can even run database tests asynchronously
-  by setting `use ImageExWeb.ConnCase, async: true`, although
-  this option is not recommended for other databases.
+  import other functionality to make it easier to build requests
+  and assert on responses.
   """
 
   use ExUnit.CaseTemplate
@@ -31,8 +24,7 @@ defmodule ImageExWeb.ConnCase do
     end
   end
 
-  setup tags do
-    ImageEx.DataCase.setup_sandbox(tags)
+  setup do
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
 end
