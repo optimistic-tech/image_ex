@@ -59,7 +59,7 @@ defmodule ImageExWeb.ImageProcessorController do
     "#{Path.rootname(source_path)}_#{suffix}#{@target_format}"
   end
 
-  defp parse_filters(nil), do: {:ok, [{400, 400}]}
+  defp parse_filters(nil), do: {:ok, []}
 
   defp parse_filters(filters) do
     case String.split(filters, "x") do
