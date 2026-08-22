@@ -7,5 +7,7 @@ defmodule ImageExWeb.Router do
 
   scope "/api", ImageExWeb do
     pipe_through :api
+    get "/:file_id/:filter", ImageProcessorController, :serve
+    get "/:file_id", ImageProcessorController, :serve
   end
 end
