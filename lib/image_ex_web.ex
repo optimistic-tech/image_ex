@@ -39,8 +39,6 @@ defmodule ImageExWeb do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
 
-      use Gettext, backend: ImageExWeb.Gettext
-
       import Plug.Conn
 
       unquote(verified_routes())
