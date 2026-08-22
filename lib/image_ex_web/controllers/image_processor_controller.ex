@@ -3,7 +3,6 @@ defmodule ImageExWeb.ImageProcessorController do
 
   alias Vix.Vips.{Image, Operation}
 
-  @storage_path Application.compile_env(:image_ex, :storage_path)
   @target_format ".avif"
 
   def serve(conn, %{"file_id" => file_id} = params) do
@@ -12,7 +11,7 @@ defmodule ImageExWeb.ImageProcessorController do
   end
 
   defp serve_image(conn, file_id, filters) do
-    source_path = Path.join(@storage_path, "#{file_id}")
+    source_path = Path.join(storage_path(), "#{file_id}")
     filtered_image_path = filtered_image_path(source_path, filters)
 
     case File.read(filtered_image_path) do
@@ -67,4 +66,6 @@ defmodule ImageExWeb.ImageProcessorController do
       _ -> {:ok, [{500, 500}]}
     end
   end
+
+  defp storage_path, do: Application.fetch_env!(:image_ex, :storage_path)
 end
