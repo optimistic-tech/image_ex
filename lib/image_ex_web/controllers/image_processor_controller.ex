@@ -3,6 +3,7 @@ defmodule ImageExWeb.ImageProcessorController do
 
   alias Vix.Vips.{Image, Operation}
 
+  @cache_control "public, max-age=31536000, immutable"
   @target_format ".avif"
 
   def serve(conn, %{"file_id" => file_id} = params) do
@@ -31,8 +32,15 @@ defmodule ImageExWeb.ImageProcessorController do
   defp send_image(conn, binary) do
     conn
     |> put_resp_content_type("image/jpeg")
+    |> put_resp_header("cache-control", @cache_control)
     |> put_resp_header("content-length", byte_size(binary) |> Integer.to_string())
+    |> put_resp_header("etag", etag(binary))
     |> send_resp(:ok, binary)
+  end
+
+  defp etag(binary) do
+    hash = :crypto.hash(:sha256, binary) |> Base.encode16(case: :lower)
+    "\"#{hash}\""
   end
 
   defp apply_filters(image, filters) do
