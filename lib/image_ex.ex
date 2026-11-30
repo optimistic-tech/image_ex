@@ -24,8 +24,26 @@ defmodule ImageEx do
   """
   @spec read(String.t(), String.t() | nil, String.t()) :: {:ok, String.t()}
   def read(file_id, filter \\ nil, target_extension \\ @target_format) do
+    read_variant(file_id, parse_filters(filter), normalize_extension(target_extension), 100)
+  end
+
+  @doc false
+  def read_for_response(file_id, filter) do
     filters = parse_filters(filter)
-    target_extension = normalize_extension(target_extension)
+    {extension, content_type, quality} = response_encoding(filters)
+    {:ok, path} = read_variant(file_id, filters, extension, quality)
+    {:ok, path, content_type}
+  end
+
+  defp response_encoding([]), do: {".avif", "image/avif", 100}
+
+  defp response_encoding([{width, height}]) when width * height <= 100_000 do
+    {".avif", "image/avif", 85}
+  end
+
+  defp response_encoding([_size]), do: {".webp", "image/webp", 88}
+
+  defp read_variant(file_id, filters, target_extension, quality) do
     source_path = Path.join(storage_path(), file_id)
     readable_path = filtered_image_path(source_path, filters, target_extension)
 
@@ -34,8 +52,20 @@ defmodule ImageEx do
     else
       {:ok, image} = Image.new_from_file(source_path)
       filtered_image = apply_filters(image, filters)
-      :ok = Image.write_to_file(filtered_image, readable_path, Q: 100)
+      :ok = write_variant(filtered_image, readable_path, target_extension, quality)
       {:ok, readable_path}
+    end
+  end
+
+  defp write_variant(image, path, extension, quality) do
+    temporary_path = "#{path}.#{UUID.uuid4()}#{extension}"
+
+    try do
+      with :ok <- Image.write_to_file(image, temporary_path, Q: quality) do
+        File.rename(temporary_path, path)
+      end
+    after
+      File.rm(temporary_path)
     end
   end
 
