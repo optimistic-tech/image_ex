@@ -24,18 +24,49 @@ defmodule ImageEx do
   """
   @spec read(String.t(), String.t() | nil, String.t()) :: {:ok, String.t()}
   def read(file_id, filter \\ nil, target_extension \\ @target_format) do
+    read_variant(file_id, parse_filters(filter), normalize_extension(target_extension), 100)
+  end
+
+  @doc false
+  def read_for_response(file_id, filter, encoding_policy) do
     filters = parse_filters(filter)
-    target_extension = normalize_extension(target_extension)
+    %{format: format, quality: quality} = response_encoding(encoding_policy, List.first(filters))
+    {extension, content_type} = format_details(format)
+    {:ok, path} = read_variant(file_id, filters, extension, quality)
+    {:ok, path, content_type}
+  end
+
+  defp response_encoding(nil, _size), do: %{format: :avif, quality: 100}
+
+  defp response_encoding({module, function}, size), do: apply(module, function, [size])
+
+  defp format_details(:avif), do: {".avif", "image/avif"}
+  defp format_details(:webp), do: {".webp", "image/webp"}
+
+  defp read_variant(file_id, filters, target_extension, quality)
+       when is_integer(quality) and quality in 1..100 do
     source_path = Path.join(storage_path(), file_id)
-    readable_path = filtered_image_path(source_path, filters, target_extension)
+    readable_path = filtered_image_path(source_path, filters, target_extension, quality)
 
     if File.exists?(readable_path) do
       {:ok, readable_path}
     else
       {:ok, image} = Image.new_from_file(source_path)
       filtered_image = apply_filters(image, filters)
-      :ok = Image.write_to_file(filtered_image, readable_path, Q: 100)
+      :ok = write_variant(filtered_image, readable_path, target_extension, quality)
       {:ok, readable_path}
+    end
+  end
+
+  defp write_variant(image, path, extension, quality) do
+    temporary_path = "#{path}.#{UUID.uuid4()}#{extension}"
+
+    try do
+      with :ok <- Image.write_to_file(image, temporary_path, Q: quality) do
+        File.rename(temporary_path, path)
+      end
+    after
+      File.rm(temporary_path)
     end
   end
 
@@ -48,15 +79,18 @@ defmodule ImageEx do
     end)
   end
 
-  defp filtered_image_path(source_path, filters, target_extension) do
+  defp filtered_image_path(source_path, filters, target_extension, quality) do
     suffix =
       case filters do
         [] -> "original"
         _ -> Enum.map_join(filters, "_", fn {width, height} -> "#{width}x#{height}" end)
       end
 
-    "#{Path.rootname(source_path)}_#{suffix}#{target_extension}"
+    "#{Path.rootname(source_path)}_#{suffix}#{quality_suffix(quality)}#{target_extension}"
   end
+
+  defp quality_suffix(100), do: ""
+  defp quality_suffix(quality), do: "_q#{quality}"
 
   defp normalize_extension("." <> _ = extension), do: extension
   defp normalize_extension(extension), do: ".#{extension}"
