@@ -4,7 +4,13 @@ defmodule ImageExWeb.ImageProcessorController do
   @cache_control "public, max-age=31536000, immutable"
 
   def serve(conn, %{"file_id" => file_id} = params) do
-    {:ok, readable_path, content_type} = ImageEx.read_for_response(file_id, params["filter"])
+    {:ok, readable_path, content_type} =
+      ImageEx.read_for_response(
+        file_id,
+        params["filter"],
+        conn.private[:image_ex_encoding_policy]
+      )
+
     send_image(conn, File.read!(readable_path), content_type)
   end
 
