@@ -19,7 +19,7 @@ defmodule ImageEx do
   @doc """
   Returns the local path to an image, processing and caching it when needed.
 
-  The optional filter must be formatted as `"widthxheight"`.
+  The optional filter is `"widthxheight"` (cropped) or `"wWIDTH"` (uncropped).
   The optional target extension may include its leading dot.
   """
   @spec read(String.t(), String.t() | nil, String.t()) :: {:ok, String.t()}
@@ -30,7 +30,8 @@ defmodule ImageEx do
   @doc false
   def read_for_response(file_id, filter, encoding_policy) do
     filters = parse_filters(filter)
-    %{format: format, quality: quality} = response_encoding(encoding_policy, List.first(filters))
+    size = encoding_size(file_id, filters)
+    %{format: format, quality: quality} = response_encoding(encoding_policy, size)
     {extension, content_type} = format_details(format)
     {:ok, path} = read_variant(file_id, filters, extension, quality)
     {:ok, path, content_type}
@@ -42,6 +43,15 @@ defmodule ImageEx do
 
   defp format_details(:avif), do: {".avif", "image/avif"}
   defp format_details(:webp), do: {".webp", "image/webp"}
+
+  defp encoding_size(file_id, [{:width, width}]) do
+    {:ok, image} = Image.new_from_file(Path.join(storage_path(), file_id))
+    source_width = Image.width(image)
+    result_width = min(width, source_width)
+    {result_width, max(1, round(Image.height(image) * result_width / source_width))}
+  end
+
+  defp encoding_size(_file_id, filters), do: List.first(filters)
 
   defp read_variant(file_id, filters, target_extension, quality)
        when is_integer(quality) and quality in 1..100 do
@@ -71,19 +81,29 @@ defmodule ImageEx do
   end
 
   defp apply_filters(image, filters) do
-    Enum.reduce(filters, image, fn {target_width, target_height}, filtered_image ->
-      Operation.thumbnail_image!(filtered_image, target_width,
-        height: target_height,
-        crop: :VIPS_INTERESTING_CENTRE
-      )
+    Enum.reduce(filters, image, fn
+      {:width, width}, filtered_image ->
+        Operation.thumbnail_image!(filtered_image, width, size: :VIPS_SIZE_DOWN)
+
+      {target_width, target_height}, filtered_image ->
+        Operation.thumbnail_image!(filtered_image, target_width,
+          height: target_height,
+          crop: :VIPS_INTERESTING_CENTRE
+        )
     end)
   end
 
   defp filtered_image_path(source_path, filters, target_extension, quality) do
     suffix =
       case filters do
-        [] -> "original"
-        _ -> Enum.map_join(filters, "_", fn {width, height} -> "#{width}x#{height}" end)
+        [] ->
+          "original"
+
+        _ ->
+          Enum.map_join(filters, "_", fn
+            {:width, width} -> "w#{width}"
+            {width, height} -> "#{width}x#{height}"
+          end)
       end
 
     "#{Path.rootname(source_path)}_#{suffix}#{quality_suffix(quality)}#{target_extension}"
@@ -96,6 +116,13 @@ defmodule ImageEx do
   defp normalize_extension(extension), do: ".#{extension}"
 
   defp parse_filters(nil), do: []
+
+  defp parse_filters("w" <> width) do
+    case Integer.parse(width) do
+      {width, ""} when width > 0 and width <= 4096 -> [{:width, width}]
+      _ -> [{500, 500}]
+    end
+  end
 
   defp parse_filters(filters) do
     case String.split(filters, "x") do
